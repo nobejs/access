@@ -34,6 +34,7 @@
   "dependencies": {
     "@aws-sdk/client-sqs": "^3.1075.0",
     "@fastify/formbody": "^8.0.2",
+    "@fastify/helmet": "^13.2.0",
     "@fastify/rate-limit": "^11.2.2",
     "@locospec/engine": "^0.0.36",
     "@locospec/operator-knexjs": "^0.0.17",
@@ -47,6 +48,7 @@
     "fastify": "^5.9.0",
     "fs-extra": "^10.0.0",
     "google-auth-library": "^7.11.0",
+    "helmet": "^8.3.0",
     "jest": "^30.4.2",
     "jose": "^4.3.7",
     "jwt-decode": "^3.1.2",

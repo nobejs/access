@@ -7,9 +7,16 @@ const loadEndpoints = Config.load(Config["loadEndpoints"]);
 const corsMiddleware = Config.load(Config["corsMiddleware"]);
 const enableCORS = Config["enableCORS"];
 const { rateLimitEnabled, globalRateLimit } = requireFunction("rateLimits");
+const {
+  securityHeadersEnabled,
+  securityHeadersOptions,
+} = requireFunction("securityHeaders");
 
 function build(opts = {}) {
   const app = fastify(opts);
+  if (securityHeadersEnabled()) {
+    app.register(require("@fastify/helmet"), securityHeadersOptions());
+  }
   app.setErrorHandler(errorHandler);
   app.setNotFoundHandler(notFoundHandler);
   if (enableCORS) {
