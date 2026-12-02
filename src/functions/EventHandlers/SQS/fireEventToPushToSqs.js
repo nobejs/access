@@ -24,10 +24,14 @@ const validateInput = async (job) => {
 
 const sendJob = async (job) => {
   try {
-    console.log("sendJob_____", job);
     await validateInput(job);
 
     job["job_identifier"] = uuid.v4();
+
+    console.log("sendJob_____", {
+      type: job.type,
+      job_identifier: job.job_identifier,
+    });
 
     var params = {
       MessageBody: JSON.stringify(job),

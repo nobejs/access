@@ -9,7 +9,7 @@ const prepare = ({ req }) => {
 const authorize = async ({ prepareResult }) => {
   // Middleware might have checked - jti, exp
   // Just take the sub and return the user
-  // Check if issuer is user
+  // Check if issuer is user or admin
 
   let unauthorizedObject = {
     statusCode: 401,
@@ -19,7 +19,7 @@ const authorize = async ({ prepareResult }) => {
   try {
     if (prepareResult.jti !== undefined) {
       let token = await tokensRepo.first({ uuid: prepareResult.jti });
-      if (token["issuer"] === "user") {
+      if (["user", "admin"].includes(token?.issuer)) {
         return token;
       } else {
         throw unauthorizedObject;
