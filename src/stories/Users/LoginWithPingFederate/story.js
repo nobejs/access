@@ -3,7 +3,8 @@ const usersRepo = requireRepo("users");
 const pingFederateClient = requireFunction("pingFederateClient");
 
 const prepare = ({ req }) => {
-  const payload = findKeysFromRequest(req, ["code"]);
+  // code_verifier and nonce are validated in pingFederateClient.
+  const payload = findKeysFromRequest(req, ["code", "code_verifier", "nonce"]);
 
   if (typeof payload.code !== "string" || !payload.code.trim()) {
     throw {
@@ -19,10 +20,12 @@ const authorize = () => true;
 
 const handle = async ({ prepareResult }) => {
   const pingFederateIdToken = await pingFederateClient.exchangeCodeForIdToken(
-    prepareResult.code
+    prepareResult.code,
+    prepareResult.code_verifier
   );
   const pingFederateUser = await pingFederateClient.getAuthenticatedUser(
-    pingFederateIdToken
+    pingFederateIdToken,
+    prepareResult.nonce
   );
   return usersRepo.registerUserFromPingFederate(pingFederateUser);
 };

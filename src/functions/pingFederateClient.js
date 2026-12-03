@@ -21,6 +21,26 @@ const IDENTITY_TOKEN_ERROR = {
   statusCode: 401,
   message: "Invalid PingFederate identity token",
 };
+const PKCE_NONCE_ERROR = {
+  statusCode: 422,
+  message: "PingFederate PKCE or nonce is missing or invalid",
+};
+
+
+const PKCE_CHALLENGE = /^[A-Za-z0-9_-]{43}$/; // BASE64URL(SHA256(verifier))
+const PKCE_VERIFIER = /^[A-Za-z0-9._~-]{43,128}$/;
+const NONCE = /^[A-Za-z0-9._~-]{16,128}$/;
+
+const pkceRequired = () => process.env.PINGFEDERATE_PKCE_REQUIRED === "true";
+
+// Use the value if it was sent (or if required); in that case it must be valid.
+const useIfSent = (value, pattern) => {
+  if (value === undefined && !pkceRequired()) return false;
+  if (typeof value !== "string" || !pattern.test(value)) {
+    throw PKCE_NONCE_ERROR;
+  }
+  return true;
+};
 
 let discoveryPromise;
 
@@ -104,23 +124,35 @@ const getAuthorizationUrl = async (payload = {}) => {
       message: "PingFederate state is required",
     };
   }
+  const usePkce = useIfSent(payload.code_challenge, PKCE_CHALLENGE);
+  const useNonce = useIfSent(payload.nonce, NONCE);
 
   const config = getPingFederateConfig();
   const metadata = await getDiscoveryMetadata(config);
   const authorizationUrl = new URL(metadata.authorization_endpoint);
-  authorizationUrl.search = new URLSearchParams({
+  const params = new URLSearchParams({
     client_id: config.clientId,
     response_type: "code",
     response_mode: "query",
     redirect_uri: config.redirectUri,
     scope: "openid profile email",
     state: payload.state,
-  }).toString();
+  });
+  if (usePkce) {
+    params.set("code_challenge", payload.code_challenge);
+    params.set("code_challenge_method", "S256");
+  }
+  if (useNonce) {
+    params.set("nonce", payload.nonce);
+  }
+  authorizationUrl.search = params.toString();
 
   return authorizationUrl.toString();
 };
 
-const exchangeCodeForIdToken = async (code) => {
+const exchangeCodeForIdToken = async (code, codeVerifier) => {
+  const usePkce = useIfSent(codeVerifier, PKCE_VERIFIER);
+
   const config = getPingFederateConfig();
   const metadata = await getDiscoveryMetadata(config);
   const form = new URLSearchParams({
@@ -130,6 +162,9 @@ const exchangeCodeForIdToken = async (code) => {
     client_id: config.clientId,
     client_secret: config.clientSecret,
   });
+  if (usePkce) {
+    form.set("code_verifier", codeVerifier);
+  }
   const headers = {
     "Content-Type": "application/x-www-form-urlencoded",
   };
@@ -152,7 +187,7 @@ const exchangeCodeForIdToken = async (code) => {
   return response.data.id_token;
 };
 
-const verifyIdToken = async (idToken, metadata, config) => {
+const verifyIdToken = async (idToken, metadata, config, expectedNonce) => {
   let payload;
   try {
     ({ payload } = await jwtVerify(
@@ -176,13 +211,24 @@ const verifyIdToken = async (idToken, metadata, config) => {
     throw IDENTITY_TOKEN_ERROR;
   }
 
+  // When a nonce was sent (always, if required), the id_token must carry the
+  // same one.
+  if (
+    (expectedNonce !== undefined || pkceRequired()) &&
+    (typeof expectedNonce !== "string" ||
+      typeof payload.nonce !== "string" ||
+      payload.nonce !== expectedNonce)
+  ) {
+    throw IDENTITY_TOKEN_ERROR;
+  }
+
   return payload;
 };
 
-const getAuthenticatedUser = async (idToken) => {
+const getAuthenticatedUser = async (idToken, expectedNonce) => {
   const config = getPingFederateConfig();
   const metadata = await getDiscoveryMetadata(config);
-  const claims = await verifyIdToken(idToken, metadata, config);
+  const claims = await verifyIdToken(idToken, metadata, config, expectedNonce);
 
   return {
     email: claims.email.trim().toLowerCase(),

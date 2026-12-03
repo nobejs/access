@@ -2,7 +2,8 @@ const findKeysFromRequest = requireUtil("findKeysFromRequest");
 const pingFederateClient = requireFunction("pingFederateClient");
 
 const prepare = ({ req }) => {
-  const payload = findKeysFromRequest(req, ["state"]);
+  // code_challenge and nonce are validated in getAuthorizationUrl.
+  const payload = findKeysFromRequest(req, ["state", "code_challenge", "nonce"]);
 
   if (typeof payload.state !== "string" || !payload.state.trim()) {
     throw {
